@@ -42,6 +42,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       created: ${{ steps.version.outputs.created }}
+      artifacts: ${{ steps.version.outputs.artifacts }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -72,11 +73,19 @@ jobs:
               echo "::error::Release $tag already exists; refusing to overwrite a published stable release."
               exit 1
             fi
-            echo "Release $tag already exists; nothing to publish."
             echo "created=false" >> "$GITHUB_OUTPUT"
             echo "SKIP=true" >> "$GITHUB_ENV"
+            # A release whose artifacts never got attached (their build failed) gets them, and the AUR, now.
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx "hyprland-plus-$ver-libjxl0.12-x86_64.pkg.tar.zst"; then
+              echo "Release $tag already exists with its packages; nothing to publish."
+              echo "artifacts=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "Release $tag exists without its packages; building them."
+              echo "artifacts=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "created=true" >> "$GITHUB_OUTPUT"
+            echo "artifacts=true" >> "$GITHUB_OUTPUT"
             echo "SKIP=false" >> "$GITHUB_ENV"
           fi
 
@@ -106,7 +115,7 @@ jobs:
   artifacts:
     name: Release artifacts
     needs: stable
-    if: needs.stable.outputs.created == 'true'
+    if: needs.stable.outputs.artifacts == 'true'
     uses: ./.github/workflows/release.yaml
     with:
       tag: ${{ needs.stable.outputs.tag }}
@@ -114,7 +123,7 @@ jobs:
   aur:
     name: AUR packages
     needs: [stable, artifacts]
-    if: needs.stable.outputs.created == 'true'
+    if: needs.stable.outputs.artifacts == 'true'
     uses: ./.github/workflows/publish-aur.yml
     with:
       tag: ${{ needs.stable.outputs.tag }}
