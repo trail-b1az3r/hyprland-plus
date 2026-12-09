@@ -3,6 +3,9 @@ name: Release artifacts
 on:
   release:
     types: [published]
+  # Pushing a version tag (v<PLUS_VERSION>) releases it: the release is made here if it does not exist yet.
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -14,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-artifacts-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  group: release-artifacts-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -28,9 +31,10 @@ jobs:
         env:
           EVENT_TAG: ${{ github.event.release.tag_name }}
           INPUT_TAG: ${{ inputs.tag }}
+          PUSHED_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: |
           set -euo pipefail
-          TAG="${EVENT_TAG:-$INPUT_TAG}"
+          TAG="${EVENT_TAG:-${INPUT_TAG:-$PUSHED_TAG}}"
           if [[ -z "$TAG" ]]; then
             echo "::error::A release event tag or manual tag input is required."
             exit 1
@@ -57,6 +61,21 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Create the release for a pushed tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            notes="$(awk -v head="## New in $VERSION" '$0 == head {on = 1; next} on && /^## / {exit} on' README.md)"
+            gh release create "$TAG" --verify-tag --latest --title "hyprland-plus $VERSION" \
+              --notes "${notes:-Hyprland $(cat VERSION) with the Halcyon additions.}"
+          fi
 
       - name: Create source archive
         run: scripts/release-source.sh "hyprland-plus-$VERSION" "$RUNNER_TEMP/release"
@@ -89,9 +108,40 @@ jobs:
               su builder -c "cd /src/packaging/aur && makepkg --syncdeps --noconfirm --cleanbuild"
               cp /src/packaging/aur/*.pkg.tar.zst /out/
             '
-          PACKAGE="$(find "$RUNNER_TEMP/arch-packages" -maxdepth 1 -name 'hyprland-plus-*.pkg.tar.zst' -print -quit)"
+          PACKAGE="$(find "$RUNNER_TEMP/arch-packages" -maxdepth 1 -name 'hyprland-plus-[0-9]*.pkg.tar.zst' -print -quit)"
           test -n "$PACKAGE"
           cp "$PACKAGE" "$RUNNER_TEMP/release/hyprland-plus-$VERSION-x86_64.pkg.tar.zst"
+
+      # Arch moved to libjxl 0.13 on 2026-11-17, and every hyprgraphics since links it, so the package above needs it
+      # (through libhyprgraphics.so.7). This one is built from Arch as it was the day before, for a system still on
+      # libjxl 0.12 (hyprgraphics 0.6, libhyprgraphics.so.5). hyprland-plus-bin installs whichever matches.
+      - name: Build precompiled Arch package for libjxl 0.12
+        shell: bash
+        env:
+          SNAPSHOT: "2026/11/16"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/arch-packages-jxl012"
+          docker run --rm \
+            -e SNAPSHOT \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -v "$RUNNER_TEMP/arch-packages-jxl012:/out" \
+            archlinux:base-devel bash -euc '
+              printf "Server = https://archive.archlinux.org/repos/%s/\$repo/os/\$arch\n" "$SNAPSHOT" > /etc/pacman.d/mirrorlist
+              pacman -Syyuu --noconfirm sudo
+              useradd -m builder
+              install -d -m 0750 /etc/sudoers.d
+              printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
+              chmod 0440 /etc/sudoers.d/builder
+              mkdir /tmp/aur && cp /src/packaging/aur/PKGBUILD /tmp/aur/ && chown -R builder:builder /tmp/aur /out
+              su builder -c "cd /tmp/aur && makepkg --syncdeps --noconfirm --cleanbuild"
+              pacman -Q libjxl hyprgraphics
+              pacman -Q libjxl | grep -q " 0\.12\."
+              cp /tmp/aur/*.pkg.tar.zst /out/
+            '
+          PACKAGE="$(find "$RUNNER_TEMP/arch-packages-jxl012" -maxdepth 1 -name 'hyprland-plus-[0-9]*.pkg.tar.zst' -print -quit)"
+          test -n "$PACKAGE"
+          cp "$PACKAGE" "$RUNNER_TEMP/release/hyprland-plus-$VERSION-libjxl0.12-x86_64.pkg.tar.zst"
 
       - name: Upload artifacts to this repository's release
         env:
@@ -106,4 +156,5 @@ jobs:
             "$RUNNER_TEMP/release/hyprland-plus-$VERSION.tar.gz" \
             "$RUNNER_TEMP/release/hyprland-plus-$VERSION.tar.gz.sha256" \
             "$RUNNER_TEMP/release/hyprland-plus-$VERSION-x86_64.pkg.tar.zst" \
+            "$RUNNER_TEMP/release/hyprland-plus-$VERSION-libjxl0.12-x86_64.pkg.tar.zst" \
             --clobber

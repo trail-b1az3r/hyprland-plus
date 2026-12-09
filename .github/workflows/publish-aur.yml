@@ -3,6 +3,10 @@ name: Publish hyprland-plus packages to AUR
 on:
   release:
     types: [published]
+  # A release made by the Release artifacts workflow (a pushed tag) starts no other workflow, so this follows it.
+  workflow_run:
+    workflows: ["Release artifacts"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,17 +20,18 @@ jobs:
   publish:
     name: Publish AUR packages
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
     steps:
       - name: Check out the released source
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.release.tag_name || github.sha }}
+          ref: ${{ github.event.release.tag_name || github.event.workflow_run.head_branch || github.sha }}
           fetch-depth: 0
 
       - name: Validate release version and prepare both packages
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           RELEASE_SHA="$(git rev-parse HEAD)"

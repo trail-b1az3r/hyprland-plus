@@ -23,7 +23,7 @@ permissions:
   contents: write
 
 env:
-  BRANCH: halcyon-0.56.2
+  BRANCH: main
 
 concurrency:
   group: plus-releases

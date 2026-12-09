@@ -172,6 +172,17 @@ hl.bind("SUPER + ALT + Right", hl.dsp.window.resize_edge({ edge = "right", amoun
 Source: `plustile` in `src/desktop/rule/windowRule/`, `resizeEdge` in `src/config/shared/actions/ConfigActions.cpp`,
 and `hl.dsp.window.resize_edge` in `src/config/lua/bindings/LuaBindingsDispatchers.cpp`.
 
+## New in 0.57.2.p5
+
+- **Runs on systems still on libjxl 0.12.** Arch moved to libjxl 0.13 on 2026-11-17, and every hyprgraphics since
+  links it, so a hyprland-plus built today needs libjxl 0.13 (through `libhyprgraphics.so.7`) and does not start on
+  a system that has not updated since. Each release now has a second precompiled package, built from Arch as it was
+  on 2026-11-16 (libjxl 0.12, hyprgraphics 0.6), and `hyprland-plus-bin` installs the one that matches your libjxl.
+  The source package (`hyprland-plus`) builds against whatever you have, so it already worked with either.
+- **Releases from a tag.** Pushing `v<PLUS_VERSION>` makes the GitHub release, attaches the source archive and both
+  precompiled packages, and then updates `hyprland-plus` and `hyprland-plus-bin` on the AUR. The nightly
+  (`hyprland-plus-git`) and the scheduled stable release build from `main` again.
+
 ## New in 0.57.2.p4
 
 - **Liquid glass.** A new blur variant, `decoration:blur:variant = liquid`, after
