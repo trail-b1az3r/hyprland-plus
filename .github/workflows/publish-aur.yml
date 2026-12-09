@@ -7,6 +7,12 @@ on:
   workflow_run:
     workflows: ["Release artifacts"]
     types: [completed]
+  # The Releases workflow calls this once a stable release it made has its artifacts.
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
   workflow_dispatch:
 
 permissions:
@@ -25,13 +31,13 @@ jobs:
       - name: Check out the released source
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.release.tag_name || github.event.workflow_run.head_branch || github.sha }}
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.event.workflow_run.head_branch || github.sha }}
           fetch-depth: 0
 
       - name: Validate release version and prepare both packages
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || github.event.workflow_run.head_branch }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           RELEASE_SHA="$(git rev-parse HEAD)"
