@@ -55,7 +55,7 @@ bool CMonitorWall::holding() const {
 }
 
 SWallStep CMonitorWall::step(const SRect& wanted, const std::vector<SRect>& monitors, double strength, double give) {
-    SWallStep result{.x = wanted.x, .y = wanted.y};
+    SWallStep  result{.x = wanted.x, .y = wanted.y};
     const bool WASHELD = m_held;
     m_held             = false;
     if (!m_active || strength <= 0)

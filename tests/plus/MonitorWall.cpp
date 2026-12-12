@@ -95,7 +95,7 @@ TEST(PlusMonitorWall, aNarrowWindowIsHeldUntilTheWallGives) {
     // 160px wide: its middle crosses the edge after an 80px push, well before the 120px wall gives.
     wall.begin(MONITORS[0], {1600, 200, 160, 300});
     EXPECT_TRUE(wall.step({1800, 200, 160, 300}, MONITORS, 120, 0.25).push); // 40px over
-    const auto S = wall.step({1860, 200, 160, 300}, MONITORS, 120, 0.25);     // 100px over, middle past the edge
+    const auto S = wall.step({1860, 200, 160, 300}, MONITORS, 120, 0.25);    // 100px over, middle past the edge
     ASSERT_TRUE(S.push);
     EXPECT_DOUBLE_EQ(S.x, 1920 - 160 + 25);
     EXPECT_FALSE(S.brokeThrough);
