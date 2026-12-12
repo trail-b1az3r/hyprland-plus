@@ -75,3 +75,31 @@ TEST(PlusMonitorWall, offMeansOff) {
     wall.begin(MONITORS[0], {1000, 200, 800, 600});
     EXPECT_FALSE(wall.step({1180, 200, 800, 600}, MONITORS, 0).push);
 }
+
+TEST(PlusMonitorWall, elasticGiveSlowsTheWindowAtTheEdge) {
+    CMonitorWall wall;
+    wall.begin(MONITORS[0], {1000, 200, 800, 600});
+    // Pushed 60px past the edge with a 25% give: it sinks 15px into the wall, not 60.
+    const auto S = wall.step({1180, 200, 800, 600}, MONITORS, 120, 0.25);
+    EXPECT_DOUBLE_EQ(S.x, 1135);
+    ASSERT_TRUE(S.push);
+    EXPECT_NEAR(S.push->strength, 0.5, 1e-9);
+    // Pushed further, it sinks further, still held.
+    const auto T = wall.step({1220, 200, 800, 600}, MONITORS, 120, 0.25);
+    EXPECT_DOUBLE_EQ(T.x, 1145);
+    EXPECT_TRUE(T.push);
+}
+
+TEST(PlusMonitorWall, aNarrowWindowIsHeldUntilTheWallGives) {
+    CMonitorWall wall;
+    // 160px wide: its middle crosses the edge after an 80px push, well before the 120px wall gives.
+    wall.begin(MONITORS[0], {1600, 200, 160, 300});
+    EXPECT_TRUE(wall.step({1800, 200, 160, 300}, MONITORS, 120, 0.25).push); // 40px over
+    const auto S = wall.step({1860, 200, 160, 300}, MONITORS, 120, 0.25);     // 100px over, middle past the edge
+    ASSERT_TRUE(S.push);
+    EXPECT_DOUBLE_EQ(S.x, 1920 - 160 + 25);
+    EXPECT_FALSE(S.brokeThrough);
+    const auto THROUGH = wall.step({1890, 200, 160, 300}, MONITORS, 120, 0.25); // 130px over
+    EXPECT_TRUE(THROUGH.brokeThrough);
+    EXPECT_DOUBLE_EQ(THROUGH.x, 1890);
+}

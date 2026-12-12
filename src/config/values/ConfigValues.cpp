@@ -688,10 +688,13 @@ std::vector<SP<IValue>> Values::getConfigValues() {
                 "How hard a dragged window has to push, in pixels, to go onto another monitor: it stops at the shared edge like against something "
                 "elastic, and goes through once pushed this far past it (the monitorwall event says where, for the shell's bulge). 0: no wall.",
                 120, {.min = 0, .max = 2000}),
+        MS<Int>("plus:monitor_wall_give",
+                "How elastic the monitor wall is, in percent: a window pushed against it sinks into it by this share of the push, so it "
+                "slows at the edge instead of stopping dead, then goes through once pushed plus:monitor_wall pixels. 0: a flat wall.",
+                25, {.min = 0, .max = 100}),
         MS<Bool>("plus:hold_tiled",
-                 "If enabled, plus:monitor_wall and plus:window_resistance hold dragged tiled windows too (resistance at the screen's edges "
-                 "only, not at other tiles). A tiled window floats while dragged, so one let go while held drops back onto its own monitor. "
-                 "If disabled, a tiled drag only sends the wall's events, for the shell's bulge.",
+                 "If enabled, plus:window_resistance holds dragged tiled windows too (at the screen's edges only, not at other tiles). "
+                 "The monitor wall holds tiled drags either way.",
                  false),
         MS<Int>("plus:snap_glide",
                 "When the monitor wall gives or resistance lets go, the dragged window glides to the cursor for this many milliseconds "

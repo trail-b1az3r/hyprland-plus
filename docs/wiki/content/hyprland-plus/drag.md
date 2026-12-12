@@ -82,14 +82,16 @@ Source: `src/plus/Resistance.cpp` (tested in `tests/plus/Resistance.cpp`), drive
 
 ## The wall between monitors: `plus:monitor_wall`
 
-Drag a window against an edge it shares with another monitor and it stops there, as if against something elastic.
-Push on, and once the window would be this many pixels past the edge, the wall gives and the window goes through.
+Drag a window against an edge it shares with another monitor and it slows there, as if against something elastic: it
+sinks into the wall by `plus:monitor_wall_give` percent of the push. Push on, and once the window would be this many
+pixels past the edge, the wall gives and the window goes through.
 Pull it back inside its monitor and the wall stands again. Edges with no monitor beyond them have no wall.
 
 - **Type:** integer, in pixels. **Default:** `120`. `0` turns the wall off.
-- Move drags only. A floating window is held at the wall; a tiled window goes where the cursor drops it, so it is
-  not held (unless `plus:hold_tiled` is on), but the other monitor's edge still bulges as it goes over, and snaps
-  when it is far enough over.
+- Move drags only, tiled or floating. A tiled window floats while it is dragged, so one let go while it is held
+  drops back onto its own monitor.
+- `plus:monitor_wall_give`: integer, percent, default `25`. How far a held window sinks into the wall for each pixel
+  it is pushed. `0` holds it flat against the edge.
 - While a window is held, the `monitorwall` [event](../../ipc/) says where it would come in on the other monitor, so
   a shell can draw the wall bulging there: `MONITORNAME,EDGE,START,LENGTH,STRENGTH`. `EDGE` is that monitor's edge
   (`left`, `right`, `top`, `bottom`), `START` and `LENGTH` where along it the window's side is, in the monitor's own
@@ -103,9 +105,9 @@ hl.config({ plus = { monitor_wall = 160 } })   -- a firmer wall
 ### Holding tiled windows too: `plus:hold_tiled`
 
 - **Type:** boolean. **Default:** `false`.
-- When enabled, the wall holds a dragged tiled window as it holds a floating one, and `plus:window_resistance` stops
-  it at the screen's edges (not at other windows' edges: other tiles are everywhere a tile is dragged). A tiled window
-  floats while it is dragged, so one let go while it is held drops back onto its own monitor.
+- When enabled, `plus:window_resistance` stops a dragged tiled window at the screen's edges (not at other windows'
+  edges: other tiles are everywhere a tile is dragged). The monitor wall holds tiled windows either way (since
+  0.57.2.p6).
 
 ### A glide when it lets go: `plus:snap_glide`
 

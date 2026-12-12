@@ -54,14 +54,18 @@ bool CMonitorWall::holding() const {
     return m_held;
 }
 
-SWallStep CMonitorWall::step(const SRect& wanted, const std::vector<SRect>& monitors, double strength) {
+SWallStep CMonitorWall::step(const SRect& wanted, const std::vector<SRect>& monitors, double strength, double give) {
     SWallStep result{.x = wanted.x, .y = wanted.y};
-    m_held = false;
+    const bool WASHELD = m_held;
+    m_held             = false;
     if (!m_active || strength <= 0)
         return result;
+    give = std::clamp(give, 0.0, 1.0);
 
-    // Once the window's middle is on another monitor, that monitor is home, with a wall of its own.
-    for (const auto& m : monitors) {
+    // Once the window's middle is on another monitor, that monitor is home, with a wall of its own. Not while it is
+    // held against the wall: the cursor runs on ahead of a held window, and a narrow one would otherwise have its
+    // middle over the edge and slip through without the wall ever giving.
+    for (const auto& m : WASHELD ? std::vector<SRect>{} : monitors) {
         if (sameRect(m, m_home) || wanted.centerX() < m.x || wanted.centerX() >= m.right() || wanted.centerY() < m.y || wanted.centerY() >= m.bottom())
             continue;
         m_home   = m;
@@ -101,11 +105,13 @@ SWallStep CMonitorWall::step(const SRect& wanted, const std::vector<SRect>& moni
 
         const auto& m = monitors[*OTHER];
         SWallPush   push{.monitor = *OTHER, .edge = oppositeEdge(over.edge), .strength = over.by / strength};
+        // Elastic: the window sinks into the wall by a share of the push, so it slows at the edge and the push shows.
+        const double SINK = over.by * give;
         switch (over.edge) {
-            case EDGE_RIGHT: result.x = m_home.right() - wanted.w; break;
-            case EDGE_LEFT: result.x = m_home.x; break;
-            case EDGE_BOTTOM: result.y = m_home.bottom() - wanted.h; break;
-            case EDGE_TOP: result.y = m_home.y; break;
+            case EDGE_RIGHT: result.x = m_home.right() - wanted.w + SINK; break;
+            case EDGE_LEFT: result.x = m_home.x - SINK; break;
+            case EDGE_BOTTOM: result.y = m_home.bottom() - wanted.h + SINK; break;
+            case EDGE_TOP: result.y = m_home.y - SINK; break;
         }
         if (isVerticalEdge(over.edge)) {
             push.start  = wanted.y - m.y;

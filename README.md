@@ -172,6 +172,17 @@ hl.bind("SUPER + ALT + Right", hl.dsp.window.resize_edge({ edge = "right", amoun
 Source: `plustile` in `src/desktop/rule/windowRule/`, `resizeEdge` in `src/config/shared/actions/ConfigActions.cpp`,
 and `hl.dsp.window.resize_edge` in `src/config/lua/bindings/LuaBindingsDispatchers.cpp`.
 
+## New in 0.57.2.p6
+
+- **The monitor wall holds tiled windows, and gives a little.** Dragging a tiled window onto another monitor showed
+  the bulge but never held the window back, unless `plus:hold_tiled` was on. The wall now holds every move drag, tiled
+  or floating. It is also elastic: with `plus:monitor_wall_give` (percent, default `25`) the window sinks into the wall
+  by that share of the push, so it slows at the edge before it goes through. `0` is the old flat wall.
+- **Narrow windows no longer slip through.** A window narrower than twice `plus:monitor_wall` went through once its
+  middle crossed the edge, without the wall giving. A held window now stays on its monitor until the wall gives.
+- **The AUR recipe builds current source.** `packaging/aur/PKGBUILD` pinned commit `ce68b4b` (0.57.0.p2 source,
+  built for aquamarine 0.15 and `libaquamarine.so.14`). It now pins this release's source, built for aquamarine 0.16.
+
 ## New in 0.57.2.p5
 
 - **Runs on systems still on libjxl 0.12.** Arch moved to libjxl 0.13 on 2026-11-17, and every hyprgraphics since

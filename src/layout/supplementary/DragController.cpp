@@ -303,13 +303,12 @@ void CDragStateController::applyMonitorWall(Vector2D& pos, const Vector2D& size)
         m_wallStarted = true;
     }
 
-    const auto STEP = m_wall.step(WANTED, rects, *PWALL);
-    // A tiled window goes where the cursor drops it, so it is not held back: it only shows the wall (the bulge on the
-    // other monitor, deeper as it goes over, and the snap when it is far enough over). plus:hold_tiled holds it too:
-    // it floats while dragged, so held at the edge it drops back onto its own monitor.
-    static auto PHOLDTILED = CConfigValue<Config::BOOL>("plus:hold_tiled");
-    if (!m_draggingTiled || *PHOLDTILED)
-        pos = {STEP.x, STEP.y};
+    static auto PGIVE = CConfigValue<Config::INTEGER>("plus:monitor_wall_give");
+    const auto  STEP  = m_wall.step(WANTED, rects, *PWALL, std::clamp<double>(*PGIVE, 0, 100) / 100.0);
+    // hyprland-plus 0.57.2.p6: the wall holds every move drag, tiled ones too. A tiled window floats while it is
+    // dragged, so one let go while held drops back onto its own monitor. (Before, a tiled drag only sent the bulge's
+    // events unless plus:hold_tiled was on, so the bulge showed but nothing stopped the window.)
+    pos = {STEP.x, STEP.y};
 
     if (STEP.brokeThrough) {
         if (!m_wallPushedOn.empty())

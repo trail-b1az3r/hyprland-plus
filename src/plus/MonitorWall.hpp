@@ -32,8 +32,9 @@ namespace Plus {
         // A drag begins: home is the monitor the window is on. A window already over an edge isn't stopped there.
         void begin(const SRect& home, const SRect& window);
         // Each move: the window's wanted box, the monitors (home among them, at any index). strength in pixels; 0 is
-        // no wall.
-        SWallStep step(const SRect& wanted, const std::vector<SRect>& monitors, double strength);
+        // no wall. give (0..1) is how far the window sinks into the wall for each pixel it is pushed, so it slows at
+        // the edge instead of stopping dead; 0 holds it flat against the edge.
+        SWallStep step(const SRect& wanted, const std::vector<SRect>& monitors, double strength, double give = 0);
         void      end();
 
         bool      holding() const;
