@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/release"
-          notes="$(awk -v head="## New in $VER" '$0 == head {on = 1; next} on && /^## / {exit} on' README.md)"
+          notes="$(awk -v head="## New in $VER" '$0 == head {on = 1; next} on && /^## / {exit} on' CHANGELOG.md)"
           gh release create "$TAG" \
             "$out/hyprland-plus-$VER.tar.gz" \
             "$out/hyprland-plus-$VER.tar.gz.sha256" \

@@ -1,3 +1,4 @@
+#include "plus/Kmscon.hpp"
 #include "defines.hpp"
 #include "helpers/MiscFunctions.hpp"
 #include "debug/log/Logger.hpp"
@@ -259,6 +260,9 @@ int main(int argc, char** argv) {
 #if defined(__linux__)
     NInit::lowerAmbientCaps();
 #endif
+    // hyprland-plus: started from kmscon, have it give up the GPU first (src/plus/Kmscon.hpp).
+    if (!verifyConfig)
+        Plus::Kmscon::release();
     // let's init the compositor.
     // it initializes basic Wayland stuff in the constructor.
     try {

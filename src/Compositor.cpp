@@ -1,4 +1,5 @@
 
+#include "plus/Kmscon.hpp"
 #include "Compositor.hpp"
 #include "helpers/MiscFunctions.hpp"
 #include "render/decorations/DecorationPositioner.hpp"
@@ -117,6 +118,9 @@ static void handleUnrecoverableSignal(int sig) {
         abort();
     });
     alarm(15);
+
+    // hyprland-plus: give the GPU back to kmscon, so its console shows again after the crash.
+    Plus::Kmscon::reclaim();
 
     CrashReporter::createAndSaveCrash(sig);
 
@@ -331,6 +335,10 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
         LOG(Log::CRIT,
             "m_pAqBackend was null! This usually means aquamarine could not find a GPU or encountered some issues. Make sure you're running either on a tty or on a Wayland "
             "session, NOT an X11 one.");
+        if (Plus::Kmscon::released())
+            LOG(Log::CRIT,
+                "Started from kmscon: it was asked to give up the GPU, but the GPU was still busy. If kmscon takes its seat through libseat, it can't hand "
+                "the GPU over; start Hyprland from a plain getty VT instead (Ctrl+Alt+F2..F6), or run kmscon without libseat.");
         throwError("CBackend::create() failed!");
     }
 

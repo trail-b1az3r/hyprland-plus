@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            notes="$(awk -v head="## New in $VERSION" '$0 == head {on = 1; next} on && /^## / {exit} on' README.md)"
+            notes="$(awk -v head="## New in $VERSION" '$0 == head {on = 1; next} on && /^## / {exit} on' CHANGELOG.md)"
             gh release create "$TAG" --verify-tag --latest --title "hyprland-plus $VERSION" \
               --notes "${notes:-Hyprland $(cat VERSION) with the Halcyon additions.}"
           fi
