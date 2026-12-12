@@ -134,7 +134,12 @@ jobs:
             -v "$RUNNER_TEMP/arch-packages-jxl012:/out" \
             archlinux:base-devel bash -euc '
               printf "Server = https://archive.archlinux.org/repos/%s/\$repo/os/\$arch\n" "$SNAPSHOT" > /etc/pacman.d/mirrorlist
-              pacman -Syyuu --noconfirm sudo
+              # archive.archlinux.org sometimes stalls; retry the sync
+              for try in 1 2 3 4 5; do
+                pacman -Syyuu --noconfirm sudo && break
+                [ "$try" = 5 ] && exit 1
+                sleep 60
+              done
               useradd -m builder
               install -d -m 0750 /etc/sudoers.d
               printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
