@@ -696,6 +696,11 @@ std::vector<SP<IValue>> Values::getConfigValues() {
                  "If enabled, plus:window_resistance holds dragged tiled windows too (at the screen's edges only, not at other tiles). "
                  "The monitor wall holds tiled drags either way.",
                  false),
+        MS<Bool>("plus:resize_floating_edges",
+                 "If enabled, floating windows can be resized by dragging their edges and corners (within general:border_size + "
+                 "general:extend_border_grab_area of them), as general:resize_on_border does for every window, while tiled windows "
+                 "are left alone.",
+                 false),
         MS<Int>("plus:snap_glide",
                 "When the monitor wall gives or resistance lets go, the dragged window glides to the cursor for this many milliseconds "
                 "(with its windowsMove animation) instead of jumping the pixels it was held back. 0: it jumps.",

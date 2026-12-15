@@ -59,6 +59,7 @@
 #include "trackpad/TrackpadGestures.hpp"
 #include "../../pointer/cursor/CursorShapeOverrideController.hpp"
 #include "../../plus/Desk.hpp"
+#include "../../plus/EdgeResize.hpp"
 
 #include <aquamarine/input/Input.hpp>
 #include <hyprutils/string/VarList.hpp>
@@ -268,6 +269,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
     static auto PMOUSEFOCUSMON        = CConfigValue<Config::INTEGER>("misc:mouse_move_focuses_monitor");
     static auto PRESIZEONBORDER       = CConfigValue<Config::INTEGER>("general:resize_on_border");
     static auto PRESIZECURSORICON     = CConfigValue<Config::INTEGER>("general:hover_icon_on_border");
+    static auto PFLOATEDGES           = CConfigValue<Config::BOOL>("plus:resize_floating_edges");
 
     // hyprland-plus: a window that holds focus (src/plus/Desk.hpp) keeps the keyboard while the pointer is elsewhere,
     // as if follow_mouse were 2 while it has focus. A click (refocus) still moves focus.
@@ -642,8 +644,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
     }
 
     if (pFoundWindow) {
-        // change cursor icon if hovering over border
-        if (*PRESIZEONBORDER && *PRESIZECURSORICON) {
+        // change cursor icon if hovering over border (hyprland-plus: a floating window's, with plus:resize_floating_edges)
+        if (Plus::resizesFromEdges(*PRESIZEONBORDER, *PFLOATEDGES, pFoundWindow->isFloating()) && *PRESIZECURSORICON) {
             if (!Fullscreen::controller()->isFullscreen(pFoundWindow) && !pFoundWindow->hasPopupAt(mouseCoords))
                 setCursorIconOnBorder(pFoundWindow);
             else if (m_borderIconDirection != BORDERICON_NONE) {
@@ -704,7 +706,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
 
         m_lastFocusOnLS = false;
     } else {
-        if (*PRESIZEONBORDER && *PRESIZECURSORICON && m_borderIconDirection != BORDERICON_NONE) {
+        if ((*PRESIZEONBORDER || *PFLOATEDGES) && *PRESIZECURSORICON && m_borderIconDirection != BORDERICON_NONE) {
             m_borderIconDirection = BORDERICON_NONE;
             Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
         }
@@ -861,7 +863,7 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
     static auto PRESIZEONBORDER    = CConfigValue<Config::INTEGER>("general:resize_on_border");
     static auto PBORDERSIZE        = CConfigValue<Config::INTEGER>("general:border_size");
     static auto PBORDERGRABEXTEND  = CConfigValue<Config::INTEGER>("general:extend_border_grab_area");
-    const auto  BORDER_GRAB_AREA   = *PRESIZEONBORDER ? *PBORDERSIZE + *PBORDERGRABEXTEND : 0;
+    static auto PFLOATEDGES        = CConfigValue<Config::BOOL>("plus:resize_floating_edges");
 
     if (!PASS && !*PPASSMOUSE)
         return;
@@ -892,10 +894,11 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
     if (w && !m_lastFocusOnLS && !g_pSessionLockManager->isSessionLocked() && w->presentation().checkInputOnDecorations(INPUT_TYPE_BUTTON, mouseCoords, e))
         return;
 
-    // clicking on border triggers resize
+    // clicking on border triggers resize (hyprland-plus: a floating window's border too, with plus:resize_floating_edges)
     // TODO detect click on LS properly
-    if (*PRESIZEONBORDER && !g_pSessionLockManager->isSessionLocked() && !m_lastFocusOnLS && e.state == WL_POINTER_BUTTON_STATE_PRESSED &&
-        (!w || !w->backend().traits().overrideRedirect)) {
+    const bool EDGES            = w && Plus::resizesFromEdges(*PRESIZEONBORDER, *PFLOATEDGES, w->isFloating());
+    const auto BORDER_GRAB_AREA = w ? Plus::edgeGrabArea(*PRESIZEONBORDER, *PFLOATEDGES, w->isFloating(), *PBORDERSIZE, *PBORDERGRABEXTEND) : 0;
+    if (EDGES && !g_pSessionLockManager->isSessionLocked() && !m_lastFocusOnLS && e.state == WL_POINTER_BUTTON_STATE_PRESSED && !w->backend().traits().overrideRedirect) {
         if (w && !Fullscreen::controller()->isFullscreen(w)) {
             const CBox real = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
             const CBox grab = {real.x - BORDER_GRAB_AREA, real.y - BORDER_GRAB_AREA, real.width + 2 * BORDER_GRAB_AREA, real.height + 2 * BORDER_GRAB_AREA};

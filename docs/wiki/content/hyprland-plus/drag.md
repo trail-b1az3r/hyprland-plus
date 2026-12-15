@@ -118,3 +118,16 @@ hl.config({ plus = { monitor_wall = 160 } })   -- a firmer wall
 ```lua
 hl.config({ plus = { hold_tiled = true, snap_glide = 180 } })
 ```
+
+### Resizing floating windows from their edges: `plus:resize_floating_edges`
+
+- **Type:** boolean. **Default:** `false`.
+- When enabled, a floating window can be resized by dragging its edges or corners, within `general:border_size` +
+  `general:extend_border_grab_area` of them, and the cursor shows the resize arrow there (with
+  `general:hover_icon_on_border`). Tiled windows are left alone, so the gaps between tiles still just focus.
+  Upstream's `general:resize_on_border` does the same for every window, tiled ones too; with it on, this one changes
+  nothing. Layers over a window (a shell's title bar) still take their own clicks. Halcyon turns it on.
+
+```lua
+hl.config({ plus = { resize_floating_edges = true }, general = { extend_border_grab_area = 12 } })
+```

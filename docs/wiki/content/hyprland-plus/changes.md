@@ -12,7 +12,7 @@ hyprland-plus is Hyprland 0.57.2 (upstream tag `v0.57.2`) with the changes below
 | Dragging a tiled window that floats | Centres it on the cursor (`binds:drag_center_window`, on) | Keeps the grab point: `binds:drag_keep_grab_point`, on, wins over `drag_center_window`. Set it to `false` to let `drag_center_window` decide. |
 | Tile under the cursor during a drag | Nothing | Tinted, showing the swap target. Off with `binds:drag_guide = false`. |
 | `SUPER + ALT + F` | Fullscreen | Still fullscreen. Fit to Neighbors is on `SUPER + CTRL + F` in the Halcyon dotfiles. |
-| `hyprland --version` | `Hyprland 0.57.2` | `hyprland-plus 0.57.2.p7 (Hyprland 0.57.2)`, from the `PLUS_VERSION` file |
+| `hyprland --version` | `Hyprland 0.57.2` | `hyprland-plus 0.57.2.p8 (Hyprland 0.57.2)`, from the `PLUS_VERSION` file |
 
 ## New in hyprland-plus
 
@@ -30,6 +30,8 @@ hyprland-plus is Hyprland 0.57.2 (upstream tag `v0.57.2`) with the changes below
   (0.57.2.p3). See [Drag](../drag/).
 - **Window resistance** (0.57.0.p3): `plus:window_resistance`. See [Drag](../drag/).
 - **A glide when the wall or resistance lets go** (0.57.2.p3): `plus:snap_glide`. See [Drag](../drag/).
+- **Floating windows resize from their edges** (0.57.2.p8): `plus:resize_floating_edges`, without tiled windows
+  doing so too. See [Drag](../drag/).
 - **Liquid glass blur** (0.57.2.p4): `decoration:blur:variant = liquid`, after MyGlass. See
   [Variable types](../../configuring/core/config-options/#liquid).
 - **Adaptive motion blur** (0.57.0.p3): `decoration:motion_blur:samples` is now the most a frame uses. A move

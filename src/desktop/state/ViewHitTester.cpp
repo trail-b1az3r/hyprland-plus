@@ -2,6 +2,7 @@
 #include "FocusState.hpp"
 #include "ViewStateTracker.hpp"
 #include "../view/LayerSurface.hpp"
+#include "../../plus/EdgeResize.hpp"
 #include "../view/WLSurface.hpp"
 #include "../view/window/Window.hpp"
 #include "../../config/ConfigValue.hpp"
@@ -52,6 +53,10 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
     const auto  LASTFOCUSED           = focusState()->window();
     const auto& WINDOWS               = m_tracker.windows();
 
+    // hyprland-plus: plus:resize_floating_edges gives floating windows the grab area without general:resize_on_border.
+    static auto PFLOATEDGES     = CConfigValue<Config::BOOL>("plus:resize_floating_edges");
+    const auto  FLOAT_GRAB_AREA = Plus::edgeGrabArea(*PRESIZEONBORDER, *PFLOATEDGES, true, *PBORDERSIZE, *PBORDERGRABEXTEND);
+
     const auto  isShadowedByModal = [](PHLWINDOW w) -> bool { return *PMODALPARENTBLOCKING && !w->backend().isX11() && w->backend().traits().hasModalChild; };
 
     // pinned windows on top of floating regardless
@@ -63,7 +68,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
             if (w->isFloating() && w->mapped() && w->acceptsInput() && !w->shouldntFocus() && (w->m_state & WINDOW_STATE_PINNED) &&
                 !w->m_ruleApplicator->noFocus().valueOrDefault() && w != ignoreWindow && !isShadowedByModal(w)) {
                 const auto BB  = w->getWindowBoxUnified(properties);
-                CBox       box = BB.copy().expand(!w->backend().traits().overrideRedirect ? BORDER_GRAB_AREA : 0);
+                CBox       box = BB.copy().expand(!w->backend().traits().overrideRedirect ? FLOAT_GRAB_AREA : 0);
                 if (HITBOX_SHRINK > 0 && w != LASTFOCUSED)
                     box = box.copy().expand(-HITBOX_SHRINK);
                 if (box.containsPoint(pos))
@@ -107,7 +112,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
                         continue;
 
                     const auto BB  = w->getWindowBoxUnified(properties);
-                    CBox       box = BB.copy().expand(!w->backend().traits().overrideRedirect ? BORDER_GRAB_AREA : 0);
+                    CBox       box = BB.copy().expand(!w->backend().traits().overrideRedirect ? FLOAT_GRAB_AREA : 0);
                     if (HITBOX_SHRINK > 0 && w != LASTFOCUSED)
                         box = box.copy().expand(-HITBOX_SHRINK);
                     if (box.containsPoint(pos)) {

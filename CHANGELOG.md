@@ -3,6 +3,15 @@
 What each hyprland-plus release adds on top of upstream Hyprland. The full list of differences is on
 [Changes from upstream](docs/wiki/content/hyprland-plus/changes.md).
 
+## New in 0.57.2.p8
+
+- **Floating windows resize from their edges.** `plus:resize_floating_edges` (off by default): drag a floating
+  window's edge or corner to resize it, with the resize arrow showing there, while tiled windows are left alone.
+  Upstream's `general:resize_on_border` turned every window's edges into handles, so the gaps between tiles resized
+  instead of focusing, which is why Halcyon kept it off and floating windows could only be resized with Super and
+  the right button. The grab reaches `general:border_size` + `general:extend_border_grab_area` past the edge, and a
+  layer over the window (a shell's title bar) still takes its own clicks.
+
 ## New in 0.57.2.p7
 
 - **Starts from kmscon.** kmscon keeps the GPU open while its console is shown, so Hyprland started from a kmscon

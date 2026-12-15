@@ -894,6 +894,7 @@ Category: `plus`. See [Plus Tiles](../../../hyprland-plus/plustile/).
 | monitor_wall_give | How elastic the monitor wall is: a held window sinks into it by this percent of the push, so it slows before it goes through. `0`: a flat wall. See [Drag](../../../hyprland-plus/drag/) | int | `25` | [0 - 100] |
 | hold_tiled | Whether `window_resistance` holds dragged tiled windows too (at the screen's edges only). The monitor wall holds tiled drags either way. See [Drag](../../../hyprland-plus/drag/) | bool | `false` | |
 | snap_glide | When the wall gives or resistance lets go, the dragged window glides to the cursor for this many milliseconds with its `windowsMove` animation instead of jumping. `0`: it jumps. See [Drag](../../../hyprland-plus/drag/) | int | `0` | [0 - 2000] |
+| resize_floating_edges | Floating windows can be resized by dragging their edges and corners (within `general:border_size` + `general:extend_border_grab_area`), as `general:resize_on_border` does for every window, while tiled windows are left alone. See [Drag](../../../hyprland-plus/drag/) | bool | `false` | |
 | min_width | Smallest width edge moves can make a tile or its neighbours | int | `120` | [16 - 8192] |
 | step | Edge move step, in pixels | int | `40` | [1 - 4000] |
 | step_coarse | Coarse edge move step, in pixels | int | `160` | [1 - 4000] |
