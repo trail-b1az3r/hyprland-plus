@@ -25,6 +25,8 @@ open, write or comment on issues, discussions or pull requests in hyprwm reposit
 - `docs/wiki/content/hyprland-plus/`: the fork's wiki pages; `docs/wiki/content/configuring/core/config-options.md`
   lists every option. A new or changed option is documented there in the same change.
 - `packaging/aur/`, `.github/workflows/plus-releases.yaml`, `publish-aur.yml`: packages and releases.
+- `.github/workflows/update-dev.yml`, `scripts/update-dev.sh`: the `dev` branch and the AUR's `hyprland-plus-git`
+  (`packaging/aur/README.md`). Plus changes go to `main`; the workflow merges them into `dev`.
 
 ## Building and testing
 
