@@ -246,6 +246,10 @@ namespace {
         {"active_area_size", []() -> ILuaConfigValue* { return new CLuaConfigVec2({0, 0}); }},
         {"eraser_button_mode", []() -> ILuaConfigValue* { return new CLuaConfigInt(0, 0, 6); }},
         {"eraser_button_override", []() -> ILuaConfigValue* { return new CLuaConfigInt(0, 0); }},
+        // hyprland-plus: the pen's pressure response (src/input/Tablets.cpp).
+        {"pressure_curve", []() -> ILuaConfigValue* { return new CLuaConfigString("linear"); }},
+        {"pressure_speed", []() -> ILuaConfigValue* { return new CLuaConfigFloat(0.F, 0.F, 1.F); }},
+        {"pressure_tilt", []() -> ILuaConfigValue* { return new CLuaConfigFloat(0.F, 0.F, 1.F); }},
         {"pressure_range_min", []() -> ILuaConfigValue* { return new CLuaConfigFloat(-1.F, -1.F, 1.F); }},
         {"pressure_range_max", []() -> ILuaConfigValue* { return new CLuaConfigFloat(-1.F, -1.F, 1.F); }},
         {"flip_x", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }},
