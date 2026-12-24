@@ -54,6 +54,9 @@ To update an installed hyprland-plus, `sudo hyprctl-lite install update`. It bui
 commits, lists them first, and keeps `hyprctl-lite` for the next update. `hyprctl-lite install update --check` only
 says whether one is waiting (no sudo).
 
+The `dev` branch is the same additions on Hyprland's development branch, updated twice a week. The AUR package
+`hyprland-plus-git` is built from it. Expect bugs there; `main` stays on the released Hyprland.
+
 Other distributions: build it by hand with the same steps. The AUR package is described in `packaging/aur/`.
 
 For Hyprland's own documentation, see the [configuration guide](https://wiki.hypr.land/configuring/). It applies here,
