@@ -30,24 +30,6 @@ Examples:
 .RE
 .RE
 .PP
-\f[B]keyword\f[R]
-.RS
-.PP
-Set a config keyword dynamically.
-.PP
-This will not work if your config provider is lua (refer to
-\f[B]eval\f[R])
-.PP
-Returns: \f[I]ok\f[R] on success, and an error message on failure.
-.TP
-Examples:
-\f[B]hyprctl\f[R] \f[I]keyword bind SUPER,0,pseudo\f[R]
-.RS
-.PP
-\f[B]hyprctl\f[R] \f[I]keyword general:border_size 10\f[R]
-.RE
-.RE
-.PP
 \f[B]eval\f[R]
 .RS
 .PP
@@ -63,6 +45,26 @@ hl.dsp.exec_cmd(\(dqfirefox\(dq))\(aq\f[R]
 .PP
 \f[B]hyprctl\f[R] \f[I]eval \(aqhl.config({ general = { border_size = 10
 } })\(aq\f[R]
+.RE
+.RE
+.PP
+\f[B]repl\f[R]
+.RS
+.PP
+When a Lua expression is provided, works like \f[B]eval\f[R], but prints
+the result of the expression rather than \f[I]ok\f[R].
+When no argument is provided, enters an interactive
+read\-evaluate\-print loop (REPL), useful for interactive testing and
+debugging.
+.PP
+Returns: Lua expression result, or enters interactive mode if no
+expression is given.
+.TP
+Examples:
+\f[B]hyprctl\f[R] \f[I]repl \(aqhl.get_cursor_pos()\(aq\f[R]
+.RS
+.PP
+\f[B]hyprctl\f[R] \f[I]repl\f[R] > print(\(dqstuff\(dq) stuff >
 .RE
 .RE
 .PP
@@ -139,8 +141,9 @@ Returns internal status information like config format or backend.
 Specify a batch of commands to execute.
 .TP
 Example:
-\f[B]hyprctl\f[R] \f[I]\-\-batch \(dqkeyword general:border_size 2 ;
-keyword general:gaps_out 20\(dq\f[R]
+\f[B]hyprctl\f[R] \f[I]\-\-batch \(aqeval hl.config({
+[\(dqgeneral.border_size\(dq] = 2 }) ; repl
+hl.get_active_window().title\(dq\f[R]
 .RS
 .PP
 \f[I];\f[R] separates the commands.

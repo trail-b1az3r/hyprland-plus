@@ -2,7 +2,7 @@
 
 #include "../Compositor.hpp"
 #include "../config/ConfigValue.hpp"
-#include "../config/shared/actions/ConfigActions.hpp"
+#include "../actions/Actions.hpp"
 #include "../config/shared/complex/ComplexDataTypes.hpp"
 #include "../debug/log/Logger.hpp"
 #include "../workspace/HLWorkspace.hpp"
@@ -10,14 +10,16 @@
 #include "../desktop/state/ViewState.hpp"
 #include "../desktop/view/window/Window.hpp"
 #include "../event/EventBus.hpp"
+#include "../keybinds/Manager.hpp"
 #include "../layout/LayoutManager.hpp"
 #include "../layout/space/Space.hpp"
 #include "../layout/supplementary/DragController.hpp"
 #include "../layout/target/Target.hpp"
-#include "../managers/eventLoop/EventLoopManager.hpp"
-#include "../managers/fullscreen/FullscreenController.hpp"
-#include "../managers/input/InputManager.hpp"
+#include "../eventLoop/EventLoopManager.hpp"
+#include "../fullscreen/FullscreenController.hpp"
+#include "../input/InputManager.hpp"
 #include "../notification/NotificationOverlay.hpp"
+#include "../output/Damage.hpp"
 #include "../output/Monitor.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/pass/RectPassElement.hpp"
@@ -30,7 +32,7 @@
 
 using namespace Plus;
 
-namespace CA = Config::Actions;
+namespace CA = Actions;
 
 namespace {
     Layout::eRectCorner cornerOf(eEdge edge) {
@@ -330,7 +332,7 @@ std::string CPlusTiles::withNames(std::string text, PHLWORKSPACE ws) const {
 }
 
 void CPlusTiles::notify(const std::string& text, bool failure) const {
-    Log::logger->log(Log::DEBUG, "plus: {}", text);
+    LOG(Log::DEBUG, "plus: {}", text);
     Notification::overlay()->addNotification(text, failure ? CHyprColor(1.F, 0.4F, 0.4F, 1.F) : CHyprColor(0.5F, 0.8F, 1.F, 1.F), failure ? 4000.F : 2500.F,
                                              failure ? ICON_WARNING : ICON_INFO);
 }
@@ -379,14 +381,14 @@ Result CPlusTiles::beginEdit(PHLWINDOW w, std::optional<eEdge> edge) {
 
     static auto       PSUBMAP = CConfigValue<Config::STRING>("plus:edit_submap");
     const std::string SUBMAP  = *PSUBMAP;
-    if (!SUBMAP.empty() && CA::state()->m_currentSubmap != SUBMAP) {
-        m_submapBeforeEdit = CA::state()->m_currentSubmap;
+    if (!SUBMAP.empty() && Keybinds::mgr()->currentSubmap() != SUBMAP) {
+        m_submapBeforeEdit = Keybinds::mgr()->currentSubmap();
         m_changingSubmap   = true;
         const auto R       = CA::setSubmap(SUBMAP);
         m_changingSubmap   = false;
         m_enteredSubmap    = R.has_value();
         if (!R)
-            Log::logger->log(Log::WARN, "plus: edit submap \"{}\" is not defined, so edge keys must be bound globally", SUBMAP);
+            LOG(Log::WARN, "plus: edit submap \"{}\" is not defined, so edge keys must be bound globally", SUBMAP);
     }
 
     updatePreview();
@@ -423,7 +425,7 @@ void CPlusTiles::endEdit(bool commit) {
     clearGroup(GROUP_PREVIEW);
 
     static auto PSUBMAP = CConfigValue<Config::STRING>("plus:edit_submap");
-    if (m_enteredSubmap && CA::state()->m_currentSubmap == *PSUBMAP) {
+    if (m_enteredSubmap && Keybinds::mgr()->currentSubmap() == *PSUBMAP) {
         m_changingSubmap = true;
         (void)CA::setSubmap(m_submapBeforeEdit.empty() ? "reset" : m_submapBeforeEdit);
         m_changingSubmap = false;
@@ -534,7 +536,7 @@ Result CPlusTiles::applyMove(PHLWINDOW w, eEdge edge, double px, bool markModifi
     }
 
     // The layout moves the boundary, so the tiles that share it give up or take the space.
-    g_layoutManager->resizeTarget(deltaOf(edge, MOVE.applied), T, cornerOf(edge));
+    Layout::mgr()->resizeTarget(deltaOf(edge, MOVE.applied), T, cornerOf(edge));
 
     const SRect AFTER   = rectOf(T->position());
     const bool  CHANGED = std::abs(AFTER.w - BEFORE.w) >= MIN_MOVE || std::abs(AFTER.h - BEFORE.h) >= MIN_MOVE || std::abs(AFTER.x - BEFORE.x) >= MIN_MOVE ||
@@ -738,7 +740,7 @@ Result CPlusTiles::restore(PHLWORKSPACE ws, PHLWINDOW priority, bool interactive
             if (!W)
                 continue;
             if (const auto T = W->layoutTarget())
-                g_layoutManager->resizeTarget(deltaOf(step.edge, step.delta), T, cornerOf(step.edge));
+                Layout::mgr()->resizeTarget(deltaOf(step.edge, step.delta), T, cornerOf(step.edge));
         }
     }
 
@@ -781,7 +783,7 @@ void CPlusTiles::scheduleRestore(PHLWORKSPACE ws) {
         return;
     m_restoreScheduled = true;
     // After the layout has finished reacting to whatever happened, once.
-    g_pEventLoopManager->doLater([this]() { runScheduledRestores(); });
+    EventLoop::mgr()->doLater([this]() { runScheduledRestores(); });
 }
 
 void CPlusTiles::runScheduledRestores() {
@@ -790,7 +792,7 @@ void CPlusTiles::runScheduledRestores() {
     m_pendingRestore.clear();
 
     // Not while a window is being dragged: the drop recalculates anyway, and will schedule again.
-    if (g_layoutManager->dragController()->target())
+    if (Layout::mgr()->dragController()->target())
         return;
 
     for (const auto& r : pending) {
@@ -1042,7 +1044,7 @@ void CPlusTiles::clearGroup(int group) {
 void CPlusTiles::damage(const SFeedback& f) const {
     static auto PBORDER = CConfigValue<Config::INTEGER>("plus:feedback:border_size");
     const auto  V       = inflate(visualBox(f.box, f.workspace.lock()), *PBORDER + 2);
-    g_pHyprRenderer->damageBox(boxOf(V));
+    Monitor::Damage::box(boxOf(V));
 }
 
 void CPlusTiles::renderDragGuide(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, Render::CRenderContext& ctx) {
@@ -1054,7 +1056,7 @@ void CPlusTiles::renderDragGuide(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, R
 
     auto        forget = [this]() {
         if (m_lastGuide.w > 0) {
-            g_pHyprRenderer->damageBox(boxOf(inflate(m_lastGuide, *PBORDER + 2)));
+            Monitor::Damage::box(boxOf(inflate(m_lastGuide, *PBORDER + 2)));
             m_lastGuide = {};
             m_lastGuideWorkspace.reset();
         }
@@ -1063,7 +1065,7 @@ void CPlusTiles::renderDragGuide(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, R
     if (pMonitor->m_activeWorkspace != pWorkspace)
         return;
 
-    const auto& DRAG   = g_layoutManager->dragController();
+    const auto& DRAG   = Layout::mgr()->dragController();
     const auto  TARGET = DRAG->target();
 
     // A tiled window becomes floating while it is dragged (see CDragStateController::updateDragWindow), so checking
@@ -1074,7 +1076,7 @@ void CPlusTiles::renderDragGuide(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, R
         return;
     }
 
-    const auto HOVERED = Desktop::viewState()->hitTest().windowAt(g_pInputManager->getMouseCoordsInternal(),
+    const auto HOVERED = Desktop::viewState()->hitTest().windowAt(Input::mgr()->getMouseCoordsInternal(),
                                                                   Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS, TARGET->window());
     if (!HOVERED || HOVERED == TARGET->window() || HOVERED->isFloating() || HOVERED->m_workspace != pWorkspace) {
         forget();
@@ -1091,7 +1093,7 @@ void CPlusTiles::renderDragGuide(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, R
     if (GUIDE.x != m_lastGuide.x || GUIDE.y != m_lastGuide.y || GUIDE.w != m_lastGuide.w || GUIDE.h != m_lastGuide.h) {
         // The old and new places both need redrawing, or the old highlight stays behind.
         forget();
-        g_pHyprRenderer->damageBox(boxOf(inflate(GUIDE, *PBORDER + 2)));
+        Monitor::Damage::box(boxOf(inflate(GUIDE, *PBORDER + 2)));
         m_lastGuide          = GUIDE;
         m_lastGuideWorkspace = pWorkspace;
     }

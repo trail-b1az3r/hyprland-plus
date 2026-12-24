@@ -12,9 +12,10 @@
 #include <config/shared/inotify/ConfigWatcher.hpp>
 #include <config/supplementary/jeremy/Jeremy.hpp>
 #include <event/EventBus.hpp>
-#include <managers/eventLoop/EventLoopManager.hpp>
+#include <eventLoop/EventLoopManager.hpp>
 #include <output/Monitor.hpp>
 #include <render/Renderer.hpp>
+#include <render/pass/SurfacePassElement.hpp>
 
 #include <gtest/gtest.h>
 #include <hyprutils/os/FileDescriptor.hpp>
@@ -90,9 +91,9 @@ class COutputTest : public ::testing::Test {
   private:
     bool                                 m_installedGlobals = false;
     CHyprSignalListener                  m_outputBound;
-    UP<CCompositor>                      m_previousCompositor;
+    UP<Core::CCompositor>                m_previousCompositor;
     UP<CWLCompositorProtocol>            m_previousCompositorProtocol;
-    UP<CEventLoopManager>                m_previousEventLoop;
+    UP<EventLoop::CEventLoopManager>     m_previousEventLoop;
     UP<Render::IHyprRenderer>            m_previousRenderer;
     UP<Event::CEventBus>                 m_previousEventBus;
     UP<Config::IConfigManager>           m_previousConfig;
@@ -118,10 +119,10 @@ void COutputTest::SetUp() {
     ASSERT_NE(m_client, nullptr);
     serverSocket.take(); // wl_client owns the socket now.
 
-    m_previousCompositor         = std::move(g_pCompositor);
+    m_previousCompositor         = std::move(Core::compositor());
     m_previousCompositorProtocol = std::move(PROTO::compositor);
-    m_previousEventLoop          = std::move(g_pEventLoopManager);
-    m_previousRenderer           = std::move(g_pHyprRenderer);
+    m_previousEventLoop          = std::move(EventLoop::mgr());
+    m_previousRenderer           = std::move(Render::renderer());
     m_previousEventBus           = std::move(Event::bus());
     m_previousConfig             = std::move(Config::mgr());
     m_previousWatcher            = std::move(Config::watcher());
@@ -131,12 +132,12 @@ void COutputTest::SetUp() {
     m_previousDefunctOutputs.swap(PROTO::defunctOutputs);
     m_installedGlobals = true;
 
-    Event::bus()                 = makeUnique<Event::CEventBus>();
-    g_pCompositor                = makeUnique<CCompositor>(true);
-    g_pCompositor->m_wlDisplay   = m_display.get();
-    g_pCompositor->m_wlEventLoop = wl_display_get_event_loop(m_display.get());
+    Event::bus()                      = makeUnique<Event::CEventBus>();
+    Core::compositor()                = makeUnique<Core::CCompositor>(true);
+    Core::compositor()->m_wlDisplay   = m_display.get();
+    Core::compositor()->m_wlEventLoop = wl_display_get_event_loop(m_display.get());
     // Only construct config defaults; the dummy path is never loaded.
-    g_pCompositor->m_explicitConfigPath = "output-test.lua";
+    Core::compositor()->m_explicitConfigPath = "output-test.lua";
     Config::Supplementary::Jeremy::flushCachedCfgPath();
     Config::watcher() = makeUnique<Config::CConfigWatcher>();
     Config::mgr()     = makeUnique<Config::Lua::CConfigManager>();
@@ -177,7 +178,7 @@ void COutputTest::TearDown() {
     Config::animationTree().reset();
     Config::mgr().reset();
     Config::watcher().reset();
-    g_pCompositor.reset();
+    Core::compositor().reset();
     Event::bus().reset();
 
     PROTO::outputs.swap(m_previousOutputs);
@@ -189,10 +190,10 @@ void COutputTest::TearDown() {
     Config::watcher()       = std::move(m_previousWatcher);
     if (Config::mgr())
         CConfigValueBase::flushCaches();
-    g_pCompositor       = std::move(m_previousCompositor);
-    g_pEventLoopManager = std::move(m_previousEventLoop);
-    g_pHyprRenderer     = std::move(m_previousRenderer);
-    Event::bus()        = std::move(m_previousEventBus);
+    Core::compositor() = std::move(m_previousCompositor);
+    EventLoop::mgr()   = std::move(m_previousEventLoop);
+    Render::renderer() = std::move(m_previousRenderer);
+    Event::bus()       = std::move(m_previousEventBus);
     Config::Supplementary::Jeremy::flushCachedCfgPath();
 }
 
@@ -406,6 +407,50 @@ TEST_F(COutputTest, LockSurfaceRequestedAfterMonitorRemovalIsInertAndDestroyable
     ASSERT_EQ(events.size(), 1U);
     EXPECT_EQ(events.front().objectID, 8U);
     EXPECT_EQ(events.front().opcode, WL_CALLBACK_DONE);
+}
+
+TEST_F(COutputTest, HiDpiRoundedSurfaceKeepsCornerBackdropAtFractionalPositions) {
+    auto                                previousPresentation = std::move(PROTO::presentation);
+    const Hyprutils::Utils::CScopeGuard restorePresentation{[&] { PROTO::presentation = std::move(previousPresentation); }};
+    PROTO::presentation = makeUnique<CPresentationProtocol>(&wp_presentation_interface, 2, "wp_presentation");
+
+    auto surface              = makeShared<CWLSurfaceResource>(makeShared<CWlSurface>(m_client, 6, 2));
+    surface->m_self           = surface;
+    surface->m_current.size   = {100, 100};
+    surface->m_current.opaque = CBox{{}, surface->m_current.size};
+    m_monitor->m_scale        = 2.F;
+
+    Render::CRenderContext ctx;
+    ctx.m_data.pMonitor = m_monitor;
+    for (const auto& rounding :
+         {Math::SCornerRadii{1}, Math::SCornerRadii{1, 0, 0, 0}, Math::SCornerRadii{0, 1, 0, 0}, Math::SCornerRadii{0, 0, 1, 0}, Math::SCornerRadii{0, 0, 0, 1}}) {
+        for (const double position : {100.75, -100.75}) {
+            CSurfacePassElement element{CSurfacePassElement::SRenderData{
+                .pMonitor  = m_monitor,
+                .pos       = {position, position},
+                .surface   = surface,
+                .w         = 100,
+                .h         = 100,
+                .rounding  = rounding * m_monitor->m_scale,
+                .dontRound = false,
+            }};
+
+            const auto          box    = element.getTexBox().scale(m_monitor->m_scale).round();
+            auto                opaque = element.opaqueRegion(ctx);
+            ASSERT_FALSE(opaque.empty());
+            // Match the logical-to-pixel conversion used by pass simplification.
+            opaque = opaque.getExtents().scale(m_monitor->m_scale).round();
+            EXPECT_TRUE(opaque.containsPoint(box.pos() + box.size() / 2.0));
+
+            for (const Vector2D offset : {Vector2D{0, 0}, Vector2D{199, 0}, Vector2D{199, 199}, Vector2D{0, 199}}) {
+                if (rounding.at(offset, box.size()) <= 0.F)
+                    continue;
+
+                // The one-pixel rendered radius leaves these corner pixels partially transparent.
+                EXPECT_FALSE(opaque.containsPoint(box.pos() + offset)) << "position=" << position << ", corner=" << offset.x << ',' << offset.y;
+            }
+        }
+    }
 }
 
 static std::vector<uint32_t> outputStateEvents(uint32_t version) {

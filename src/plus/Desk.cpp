@@ -5,7 +5,8 @@
 #include "../workspace/HLWorkspace.hpp"
 #include "../desktop/rule/windowRule/WindowRuleApplicator.hpp"
 #include "../desktop/view/window/Window.hpp"
-#include "../managers/input/InputManager.hpp"
+#include "../input/InputManager.hpp"
+#include "../output/Damage.hpp"
 #include "../output/Monitor.hpp"
 #include "../protocols/types/ContentType.hpp"
 #include "../render/Renderer.hpp"
@@ -78,9 +79,9 @@ std::expected<void, std::string> CDesk::peek(PHLMONITOR monitor, std::optional<b
     } else
         endPeek(*p);
 
-    g_pHyprRenderer->damageMonitor(monitor);
+    Monitor::Damage::monitor(monitor);
     // The pointer may be over a window that it now goes through, or the other way round.
-    g_pInputManager->simulateMouseMovement();
+    Input::mgr()->simulateMouseMovement();
     return {};
 }
 
@@ -114,7 +115,7 @@ float CDesk::windowOpacity(PHLMONITOR monitor) {
     const double OPACITY = peekOpacity(ELAPSED, *PDURATION, p->entering, *POPACITY);
 
     if (ELAPSED < *PDURATION)
-        g_pHyprRenderer->damageMonitor(monitor); // keep the fade moving
+        Monitor::Damage::monitor(monitor); // keep the fade moving
     else if (!p->entering) {
         m_peeks.erase(m_peeks.begin() + (p - m_peeks.data()));
         return 1.F;
@@ -128,13 +129,13 @@ float CDesk::windowOpacity(PHLMONITOR monitor) {
 void CDesk::damageRing() const {
     static auto  PSIZE = CConfigValue<Config::INTEGER>("plus:locate_size");
     const double REACH = sc<double>(*PSIZE) * 3.0 + 8.0;
-    g_pHyprRenderer->damageBox(CBox{m_ring.pos.x - REACH, m_ring.pos.y - REACH, REACH * 2.0, REACH * 2.0});
+    Monitor::Damage::box(CBox{m_ring.pos.x - REACH, m_ring.pos.y - REACH, REACH * 2.0, REACH * 2.0});
 }
 
 void CDesk::locatePointer() {
     if (m_ring.active)
         damageRing();
-    m_ring = {.active = true, .pos = g_pInputManager->getMouseCoordsInternal(), .start = Time::steadyNow()};
+    m_ring = {.active = true, .pos = Input::mgr()->getMouseCoordsInternal(), .start = Time::steadyNow()};
     damageRing();
 }
 

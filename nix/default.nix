@@ -12,13 +12,13 @@
   epoll-shim,
   git,
   glaze-hyprland,
-  glslang,
   gtest,
   hyprcursor,
   hyprgraphics,
   hyprland-protocols,
   hyprland-guiutils,
-  hyprlang,
+  hyprtoolkit,
+  hyprtoolkit-lua,
   hyprutils,
   hyprwayland-scanner,
   hyprwire,
@@ -53,6 +53,7 @@
   xwayland,
   debug ? false,
   withTests ? debug,
+  withAsan ? false,
   enableXWayland ? true,
   withSystemd ? lib.meta.availableOn stdenv.hostPlatform systemd,
   wrapRuntimeDeps ? true,
@@ -104,7 +105,7 @@ assert assertMsg (
   !withHyprtester
 ) "The option `withHyprtester` has been removed. Hyprtester is always built now.";
 customStdenv.mkDerivation (finalAttrs: {
-  pname = "hyprland${optionalString debug "-debug"}";
+  pname = "hyprland${optionalString debug "-debug"}${optionalString withAsan "-asan"}";
   inherit version withTests;
 
   src = fs.toSource {
@@ -129,7 +130,7 @@ customStdenv.mkDerivation (finalAttrs: {
             ../PLUS_VERSION
             ../VERSION
             (fs.fileFilter (file: file.hasExt "1") ../docs)
-            (fs.fileFilter (file: file.hasExt "conf" || file.hasExt "in" || file.hasExt "lua" ) ../example)
+            (fs.fileFilter (file: file.hasExt "conf" || file.hasExt "in" || file.hasExt "lua") ../example)
             (fs.fileFilter (file: file.hasExt "sh") ../scripts)
             (fs.fileFilter (file: file.name == "CMakeLists.txt") ../.)
             (optional withTests [
@@ -155,6 +156,10 @@ customStdenv.mkDerivation (finalAttrs: {
     GIT_COMMIT_HASH = commit;
     GIT_DIRTY = if (commit == "") then "clean" else "dirty";
     GIT_TAG = "v${trim (readFile "${finalAttrs.src}/VERSION")}";
+  }
+  // lib.optionalAttrs withAsan {
+    # gtest discovery runs the test binary inside the build sandbox
+    ASAN_OPTIONS = "detect_leaks=0";
   };
 
   depsBuildBuild = [
@@ -182,12 +187,12 @@ customStdenv.mkDerivation (finalAttrs: {
       cairo
       git
       glaze-hyprland
-      glslang
       gtest
       hyprcursor
       hyprgraphics
       hyprland-protocols
-      hyprlang
+      hyprtoolkit
+      hyprtoolkit-lua
       hyprutils
       hyprwire
       lcms2
@@ -227,6 +232,12 @@ customStdenv.mkDerivation (finalAttrs: {
 
   strictDeps = true;
 
+  # fortified libc wrappers bypass ASan's interceptors
+  hardeningDisable = optionals withAsan [
+    "fortify"
+    "fortify3"
+  ];
+
   cmakeBuildType = if debug then "Debug" else "RelWithDebInfo";
 
   # we want as much debug info as possible
@@ -241,6 +252,7 @@ customStdenv.mkDerivation (finalAttrs: {
     "NO_UWSM" = !withSystemd;
     "TRACY_ENABLE" = false;
     "WITH_TESTS" = withTests;
+    "WITH_ASAN" = withAsan;
   };
 
   preConfigure = ''
@@ -272,11 +284,15 @@ customStdenv.mkDerivation (finalAttrs: {
       install hyprtester/surface-scale-transform -t $out/bin
       install hyprtester/xdg-interactive -t $out/bin
       install hyprtester/xdg-activation -t $out/bin
+      install hyprtester/xdg-activation-self -t $out/bin
       install hyprtester/xdg-initial-maximize -t $out/bin
       install hyprtester/popup-render -t $out/bin
+      install hyprtester/primary-selection -t $out/bin
+      install hyprtester/fractional-subsurface -t $out/bin
       install hyprtester/wlr-foreign-toplevel -t $out/bin
       install hyprtester/toplevel-capture -t $out/bin
       install hyprland_gtests -t $out/bin
+      install hyprpm/hyprpm_gtests -t $out/bin
       install hyprtester/child-window -t $out/bin
     ''}
   '';

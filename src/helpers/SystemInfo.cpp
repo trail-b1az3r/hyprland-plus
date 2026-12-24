@@ -31,7 +31,7 @@ static void trimTrailingComma(std::string& str) {
 std::string SystemInfo::getStatus(eOutputFormat fmt) {
     Aquamarine::eBackendType backendType = Aquamarine::eBackendType::AQ_BACKEND_NULL;
 
-    for (const auto& i : g_pCompositor->m_aqBackend->getImplementations()) {
+    for (const auto& i : Core::compositor()->m_aqBackend->getImplementations()) {
         if (i->type() == Aquamarine::eBackendType::AQ_BACKEND_NULL || i->type() == Aquamarine::eBackendType::AQ_BACKEND_HEADLESS)
             continue;
 
@@ -111,21 +111,18 @@ std::string SystemInfo::getVersion(eOutputFormat fmt) {
     "tag": "{}",
     "commits": "{}",
     "buildAquamarine": "{}",
-    "buildHyprlang": "{}",
     "buildHyprutils": "{}",
     "buildHyprcursor": "{}",
     "buildHyprgraphics": "{}",
     "systemAquamarine": "{}",
-    "systemHyprlang": "{}",
     "systemHyprutils": "{}",
     "systemHyprcursor": "{}",
     "systemHyprgraphics": "{}",
     "abiHash": "{}",
     "flags": [)#",
             GIT_BRANCH, GIT_COMMIT_HASH, HYPRLAND_VERSION, (GIT_DIRTY == std::string_view{"dirty"} ? "true" : "false"), escapeJSONStrings(commitMsg), GIT_COMMIT_DATE, GIT_TAG,
-            GIT_COMMITS, AQUAMARINE_VERSION, HYPRLANG_VERSION, HYPRUTILS_VERSION, HYPRCURSOR_VERSION, HYPRGRAPHICS_VERSION, getSystemLibraryVersion("aquamarine"),
-            getSystemLibraryVersion("hyprlang"), getSystemLibraryVersion("hyprutils"), getSystemLibraryVersion("hyprcursor"), getSystemLibraryVersion("hyprgraphics"),
-            __hyprland_api_get_hash());
+            GIT_COMMITS, AQUAMARINE_VERSION, HYPRUTILS_VERSION, HYPRCURSOR_VERSION, HYPRGRAPHICS_VERSION, getSystemLibraryVersion("aquamarine"),
+            getSystemLibraryVersion("hyprutils"), getSystemLibraryVersion("hyprcursor"), getSystemLibraryVersion("hyprgraphics"), __hyprland_api_get_hash());
 
 #if ISDEBUG
         result += "\"debug\",";
@@ -225,21 +222,21 @@ std::string SystemInfo::getSystemInfo() {
         result += "os-release: error\n\n";
 
     result += "plugins:\n";
-    if (g_pPluginSystem) {
-        for (auto const& pl : g_pPluginSystem->getAllPlugins()) {
+    if (Plugins::system()) {
+        for (auto const& pl : Plugins::system()->getAllPlugins()) {
             result += std::format("  {} by {} ver {}\n", pl->m_name, pl->m_author, pl->m_version);
         }
     } else
         result += "\tunknown: not runtime\n";
 
-    if (g_pHyprOpenGL) {
-        result += std::format("\nExplicit sync: {}", g_pHyprOpenGL->m_exts.EGL_ANDROID_native_fence_sync_ext ? "supported" : "missing");
-        result += std::format("\nGL ver: {}", g_pHyprOpenGL->m_eglContextVersion == CHyprOpenGLImpl::EGL_CONTEXT_GLES_3_2 ? "3.2" : "3.0");
-        result += std::format("\nFP16: {}", g_pHyprOpenGL->fp16Supported() ? "supported" : "missing");
+    if (Render::GL::gl()) {
+        result += std::format("\nExplicit sync: {}", Render::GL::gl()->m_exts.EGL_ANDROID_native_fence_sync_ext ? "supported" : "missing");
+        result += std::format("\nGL ver: {}", Render::GL::gl()->m_eglContextVersion == CHyprOpenGLImpl::EGL_CONTEXT_GLES_3_2 ? "3.2" : "3.0");
+        result += std::format("\nFP16: {}", Render::GL::gl()->fp16Supported() ? "supported" : "missing");
     }
 
-    if (g_pCompositor) {
-        result += std::format("\nBackend: {}", g_pCompositor->m_aqBackend->hasSession() ? "drm" : "sessionless");
+    if (Core::compositor()) {
+        result += std::format("\nBackend: {}", Core::compositor()->m_aqBackend->hasSession() ? "drm" : "sessionless");
 
         result += "\n\nMonitor info:";
 

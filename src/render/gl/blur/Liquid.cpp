@@ -16,7 +16,7 @@ using namespace NColorManagement;
 // How far 1.0 of SDR white is from the work buffer's peak, so the highlights are the same brightness in HDR.
 static float liquidLuminanceScale(CRenderContext& ctx) {
     const auto INTERMEDIATE = getDefaultImageDescription();
-    const auto WORKBUFFER   = g_pHyprRenderer->workBufferImageDescription(ctx);
+    const auto WORKBUFFER   = Render::renderer()->workBufferImageDescription(ctx);
     if (!WORKBUFFER)
         return 1.F;
 
@@ -66,7 +66,7 @@ void CLiquidBlurMaterial::bindFinish(CRenderContext& ctx, WP<CShader> shader, co
 
     shader->setUniformInt(SHADER_LIQUID_ENABLED, 1);
     shader->setUniformFloat4(SHADER_LIQUID_EXTENT, sc<float>(extent.x), sc<float>(extent.y), sc<float>(extent.width), sc<float>(extent.height));
-    shader->setUniformFloat(SHADER_LIQUID_RADIUS, std::max(context.blurContext.shape->radius, 0.F));
+    shader->setUniformFloat(SHADER_LIQUID_RADIUS, std::max(context.blurContext.shape->radius.max(), 0.F));
     shader->setUniformFloat(SHADER_LIQUID_ROUNDING_POWER, std::max(context.blurContext.shape->roundingPower, 1.F));
     shader->setUniformFloat(SHADER_LIQUID_REFRACTION, std::clamp(*PREFRACTION, 0.F, 64.F));
     shader->setUniformFloat(SHADER_LIQUID_ABERRATION, std::clamp(*PABERRATION, 0.F, 1.F));

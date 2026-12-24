@@ -2,11 +2,13 @@
 
 #include <chrono>
 #include "../target/Target.hpp"
+#include "../../keybinds/MouseBindMode.hpp"
 #include "../../plus/MonitorWall.hpp"
-#include "../../managers/input/InputManager.hpp"
 #include "../../helpers/signal/Signal.hpp"
 
 #include <optional>
+
+class CMonitorWindowTransactionTest;
 
 namespace Layout {
     enum eRectCorner : uint8_t;
@@ -47,6 +49,8 @@ namespace Layout::Supplementary {
         } m_events;
 
       private:
+        friend class ::CMonitorWindowTransactionTest;
+
         WP<ITarget>                        m_target;
 
         eMouseBindMode                     m_dragMode             = MBIND_INVALID;

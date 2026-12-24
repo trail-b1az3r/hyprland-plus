@@ -1,8 +1,8 @@
 #include "FrameCap.hpp"
 
 #include "../config/ConfigValue.hpp"
-#include "../managers/eventLoop/EventLoopManager.hpp"
-#include "../managers/eventLoop/EventLoopTimer.hpp"
+#include "../eventLoop/EventLoopManager.hpp"
+#include "../eventLoop/EventLoopTimer.hpp"
 #include "../output/Monitor.hpp"
 #include "../state/MonitorState.hpp"
 
@@ -32,15 +32,15 @@ bool CFrameCap::allowFrame(PHLMONITOR monitor) {
     // Too soon: draw it when its turn comes. One timer per monitor, armed once however many frames ask meanwhile.
     if (!state.timer) {
         const MONITORID ID = monitor->m_id;
-        state.timer        = makeShared<CEventLoopTimer>(
+        state.timer        = makeShared<EventLoop::CEventLoopTimer>(
             std::nullopt,
-            [ID](SP<CEventLoopTimer> self, void* data) {
+            [ID](SP<EventLoop::CEventLoopTimer> self, void* data) {
                 const auto M = State::monitorState()->query().id(ID).run();
                 if (M)
                     M->scheduleFrame();
             },
             nullptr);
-        g_pEventLoopManager->addTimer(state.timer);
+        EventLoop::mgr()->addTimer(state.timer);
     }
     if (!state.timer->armed())
         state.timer->updateTimeout(INTERVAL - (NOW - state.last));

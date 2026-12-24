@@ -11,7 +11,9 @@
 
 #include <unordered_map>
 
-class CEventLoopTimer;
+namespace EventLoop {
+    class CEventLoopTimer;
+}
 
 namespace Plus {
 
@@ -22,8 +24,8 @@ namespace Plus {
 
       private:
         struct SMonitorState {
-            Time::steady_tp     last;
-            SP<CEventLoopTimer> timer;
+            Time::steady_tp                last;
+            SP<EventLoop::CEventLoopTimer> timer;
         };
         std::unordered_map<MONITORID, SMonitorState> m_monitors;
     };
