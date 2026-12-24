@@ -66,3 +66,32 @@ makepkg -s
 The package provides and conflicts with `hyprland`, so installing it replaces
 the stock compositor package. Review dependency names against the current Arch
 repositories before submitting changes.
+
+# AUR package: hyprland-plus-git
+
+`hyprland-plus-git/PKGBUILD` is the template of the package built from the `dev` branch, which is hyprland-plus on top
+of [Hyprland's development branch](https://github.com/hyprwm/Hyprland/commits/main). `main` stays on the released
+Hyprland.
+
+`.github/workflows/update-dev.yml` runs every Monday and Thursday, and by hand:
+
+1. It merges `main`, and the newest upstream commit whose CI is green, into `dev` (`scripts/update-dev.sh`).
+2. It builds the package in an Arch container, installs it and runs the unit tests.
+3. It pushes `dev`, and publishes the package with the same two secrets as above. The first run creates the package.
+
+The version is `<Hyprland version>.p<plus version>-<build>`, for example `0.57.2.p8-3`. The build number starts again
+at 1 when either version changes.
+
+When a merge conflicts, or the build or a test fails, nothing is pushed and the run fails. To resolve a conflict by
+hand, with upstream's repository as the remote `upstream`:
+
+```sh
+git switch dev
+base="$(cat UPSTREAM_COMMIT)"; new=<the upstream commit from the run's summary>
+git diff --binary "$base" "$new" -- . ':!.github/workflows' ':!README.md' ':!VERSION' | git apply --3way
+# fix the conflicts, build and test, then:
+echo "$(git rev-parse "$new")" > UPSTREAM_COMMIT
+git commit -a
+```
+
+For a conflict with `main`, it is an ordinary `git merge main`. The next run picks up from what is pushed to `dev`.

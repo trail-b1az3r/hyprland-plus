@@ -1,0 +1,267 @@
+name: Update dev
+
+# dev is hyprland-plus on top of upstream's development branch (hyprwm/Hyprland main); main stays on the released
+# Hyprland. Twice a week this merges main and upstream's newest green commit into dev, builds and tests the result
+# as the AUR package hyprland-plus-git, and only then pushes dev and the package. When a merge conflicts or the
+# build fails, dev and the AUR keep what they have and the run fails.
+#
+# The package is <Hyprland version>.p<plus version>-<build>. The build number starts at 1 and goes up by one for
+# each build that has the same version.
+
+on:
+  schedule:
+    - cron: "17 2 * * 1,4" # Monday and Thursday
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: Upstream commit to go to (empty for the newest green one)
+        required: false
+        default: ""
+        type: string
+      publish_aur:
+        description: Publish hyprland-plus-git to the AUR
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-dev
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: hyprwm/Hyprland
+  PACKAGE: hyprland-plus-git
+
+jobs:
+  build:
+    name: Merge, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      dev: ${{ steps.merge.outputs.dev }}
+      moved: ${{ steps.merge.outputs.moved }}
+      package: ${{ steps.package.outputs.package }}
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get dev and upstream
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin dev:refs/remotes/origin/dev
+          git fetch -q --no-tags "https://github.com/$UPSTREAM.git" main:refs/remotes/upstream/main
+
+      - name: Pick the upstream commit
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.upstream }}
+        run: |
+          set -euo pipefail
+          current="$(git show origin/dev:UPSTREAM_COMMIT)"
+          if [[ -n "$WANTED" ]]; then
+            commit="$(git rev-parse --verify "$WANTED^{commit}")"
+          else
+            commit="$(git rev-list "$current..upstream/main" | scripts/pick-green-upstream.py "$UPSTREAM" main)"
+          fi
+          if [[ -z "$commit" ]]; then
+            echo "::notice::No green upstream commit newer than ${current:0:12}."
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Merge into dev
+        id: merge
+        env:
+          COMMIT: ${{ steps.pick.outputs.commit }}
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$tools"
+          cp scripts/update-dev.sh packaging/aur/hyprland-plus-git/PKGBUILD "$tools/"
+          git checkout -q -B dev origin/dev
+          "$tools/update-dev.sh" origin/main ${COMMIT:+"$COMMIT"} 2>&1 | tee "$RUNNER_TEMP/merge.log" || {
+            { echo "### dev was not updated"; echo '```'; cat "$RUNNER_TEMP/merge.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Merging into dev failed; see the summary."
+            exit 1
+          }
+          dev="$(git rev-parse HEAD)"
+          echo "dev=$dev" >> "$GITHUB_OUTPUT"
+          if [[ "$dev" == "$(git rev-parse origin/dev)" ]]; then
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare the package
+        id: package
+        env:
+          DEV: ${{ steps.merge.outputs.dev }}
+        run: |
+          set -euo pipefail
+          # What the AUR has now. 404 means that the package doesn't exist yet.
+          status="$(curl -sS --retry 5 --retry-all-errors -o "$RUNNER_TEMP/aur-pkgbuild" -w '%{http_code}' \
+            "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=$PACKAGE")"
+          case "$status" in
+            200) ;;
+            404) : > "$RUNNER_TEMP/aur-pkgbuild" ;;
+            *) echo "::error::The AUR answered $status."; exit 1 ;;
+          esac
+          field() { sed -n "s/^$1=//p" "$RUNNER_TEMP/aur-pkgbuild"; }
+
+          pkgver="$(cat PLUS_VERSION)"
+          [[ "$pkgver" =~ ^[0-9]+([.][0-9]+)*[.]p[0-9]+$ ]] || { echo "::error::Unexpected version on dev: $pkgver"; exit 1; }
+          pkgrel=1
+          if [[ "$(field pkgver)" == "$pkgver" ]]; then
+            pkgrel=$(( $(field pkgrel) + 1 ))
+          fi
+          if [[ "$(field _commit)" == "$DEV" ]]; then
+            echo "::notice::$PACKAGE is already at dev's newest commit."
+            echo "package=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          toolkit="$(git ls-remote https://github.com/hyprwm/hyprtoolkit-lua.git HEAD | cut -f1)"
+          udis86="$(git rev-parse "$DEV:subprojects/udis86")"
+          [[ -n "$toolkit" && -n "$udis86" ]]
+          mkdir -p "$RUNNER_TEMP/package"
+          sed -E \
+            -e "s/^pkgver=.*/pkgver=$pkgver/" -e "s/^pkgrel=.*/pkgrel=$pkgrel/" -e "s/^_commit=.*/_commit=$DEV/" \
+            -e "s/^_toolkit_lua=.*/_toolkit_lua=$toolkit/" -e "s/^_udis86=.*/_udis86=$udis86/" \
+            "$RUNNER_TEMP/tools/PKGBUILD" > "$RUNNER_TEMP/package/PKGBUILD"
+          echo "package=true" >> "$GITHUB_OUTPUT"
+          echo "version=$pkgver-$pkgrel" >> "$GITHUB_OUTPUT"
+
+      # The same package that goes to the AUR, except that its source is the local dev branch, which isn't pushed yet.
+      # The tests are then built in the same build directory.
+      - name: Build the package and run the tests
+        if: steps.package.outputs.package == 'true'
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -v "$RUNNER_TEMP/package:/package" \
+            archlinux:base-devel bash -euxc '
+              pacman -Syu --noconfirm --noprogressbar --needed git gtest
+              useradd -m builder
+              echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+              git config --system --add safe.directory "*"
+              mkdir /build
+              sed "s|git+https://github.com/trail-b1az3r/hyprland-plus.git|git+file:///repo|" /package/PKGBUILD > /build/PKGBUILD
+              grep -q "git+file:///repo" /build/PKGBUILD
+              chown -R builder:builder /build
+              cd /build
+              su builder -c "makepkg --syncdeps --noconfirm --noprogressbar"
+
+              # It installs, and starts far enough to say what it is (so every library is found).
+              pacman -U --noconfirm --noprogressbar hyprland-plus-git-[0-9]*.pkg.tar.zst
+              su builder -c "Hyprland --version"
+
+              cd src
+              su builder -c "PKG_CONFIG_PATH=/build/src/toolkit/lib/pkgconfig cmake -B build -S hyprland-plus -DWITH_TESTS=ON"
+              su builder -c "ninja -C build hyprland_gtests"
+              su builder -c "./build/hyprland_gtests"
+              su builder -c "hyprland-plus/touchD/tests/test_touchdctl.sh"
+
+              cp /package/PKGBUILD /home/builder/PKGBUILD
+              chown builder:builder /home/builder/PKGBUILD
+              su builder -c "cd ~ && makepkg --printsrcinfo" > /package/.SRCINFO
+              test -s /package/.SRCINFO
+            '
+
+      - name: Pack dev for the next job
+        if: steps.package.outputs.package == 'true'
+        env:
+          MOVED: ${{ steps.merge.outputs.moved }}
+        run: |
+          set -euo pipefail
+          if [[ "$MOVED" == true ]]; then
+            git bundle create "$RUNNER_TEMP/package/dev.bundle" dev --not origin/dev origin/main
+          fi
+          ls -la "$RUNNER_TEMP/package"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.package.outputs.package == 'true'
+        with:
+          name: update
+          path: ${{ runner.temp }}/package
+          include-hidden-files: true
+          retention-days: 7
+
+  # Apart from the build, so that nothing that gets built can reach the tokens.
+  publish:
+    name: Push dev and hyprland-plus-git
+    needs: build
+    if: needs.build.outputs.package == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      DEV: ${{ needs.build.outputs.dev }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: update
+          path: ${{ runner.temp }}/package
+
+      - name: Push dev
+        if: needs.build.outputs.moved == 'true'
+        run: |
+          set -euo pipefail
+          git fetch -q origin dev:refs/remotes/origin/dev
+          git fetch -q "$RUNNER_TEMP/package/dev.bundle" dev:refs/heads/dev
+          [[ "$(git rev-parse dev)" == "$DEV" ]]
+          # Not forced: when somebody pushed to dev in the meantime, this fails and the next run takes it along.
+          git push origin "$DEV:refs/heads/dev"
+
+      - name: Publish to the AUR
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_aur
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_COMMIT_EMAIL: ${{ secrets.AUR_COMMIT_EMAIL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AUR_SSH_PRIVATE_KEY:-}" || -z "${AUR_COMMIT_EMAIL:-}" ]]; then
+            echo "::error::Configure AUR_SSH_PRIVATE_KEY and AUR_COMMIT_EMAIL repository secrets."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          # As in publish-aur.yml, the key may have been saved with CRLF line ends, on one line with \n in it, or as base64.
+          key="${AUR_SSH_PRIVATE_KEY//$'\r'/}"
+          key="${key//\\n/$'\n'}"
+          if [[ "$key" != *"-----BEGIN "* ]]; then
+            key="$(base64 --decode <<< "$key" 2>/dev/null || true)"
+          fi
+          (umask 077; printf '%s\n' "$key" > ~/.ssh/aur)
+          if ! ssh-keygen -y -f ~/.ssh/aur > /dev/null; then
+            echo "::error::AUR_SSH_PRIVATE_KEY is not a readable private key."
+            exit 1
+          fi
+          ssh-keyscan -t ed25519 aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+
+          # A package that doesn't exist yet clones as an empty repository; the first push creates it.
+          work="$RUNNER_TEMP/aur"
+          git -c init.defaultBranch=master clone "ssh://aur@aur.archlinux.org/$PACKAGE.git" "$work"
+          cp "$RUNNER_TEMP/package/PKGBUILD" "$RUNNER_TEMP/package/.SRCINFO" "$work/"
+          cd "$work"
+          git config user.name "Hyprland Plus Release Bot"
+          git config user.email "$AUR_COMMIT_EMAIL"
+          git add PKGBUILD .SRCINFO
+          git commit -m "Update $PACKAGE to $VERSION"
+          git push origin HEAD:master
+          echo "### Published $PACKAGE $VERSION (dev ${DEV:0:12})" >> "$GITHUB_STEP_SUMMARY"
