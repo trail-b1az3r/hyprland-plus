@@ -22,7 +22,7 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow.name != 'Cleanup old workflow runs'
     runs-on: windows-latest
     steps:
-      - name: Cancel runs older than the newest two for each workflow
+      - name: Cancel runs older than the newest two for each workflow and branch
         uses: actions/github-script@v7
         with:
           script: |
@@ -47,10 +47,21 @@ jobs:
                 }
               );
 
-              // Keep the two newest runs regardless of their status.
+              // Keep the two newest runs of each branch, whatever their status: a push to one branch must not
+              // cancel another branch's checks. A fork's branch can have the same name, so its repository counts too.
               runs.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-              for (const run of runs.slice(2)) {
+              const seen = new Map();
+
+              for (const run of runs) {
+                const branch = `${run.head_repository?.id}:${run.head_branch}`;
+                const newer = seen.get(branch) ?? 0;
+                seen.set(branch, newer + 1);
+
+                if (newer < 2) {
+                  continue;
+                }
+
                 inspected++;
 
                 // GitHub only allows cancellation of runs that are still active.
@@ -59,7 +70,7 @@ jobs:
                 }
 
                 core.info(
-                  `Cancelling ${workflow.name} run #${run.run_number} (${run.html_url}); newer runs are being retained.`
+                  `Cancelling ${workflow.name} run #${run.run_number} (${run.html_url}); newer runs on ${run.head_branch} are being retained.`
                 );
 
                 try {
