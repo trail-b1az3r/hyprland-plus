@@ -73,7 +73,8 @@ commit() {
 
 if ! git merge-base --is-ancestor "$main" HEAD; then
   base="$(git merge-base HEAD "$main")"
-  theirs="$(without "$base" "$main" .github/workflows VERSION PLUS_VERSION docs/hyprctl.1)"
+  # nix/tests is upstream's on both branches; dev has the newer one.
+  theirs="$(without "$base" "$main" .github/workflows VERSION PLUS_VERSION docs/hyprctl.1 nix/tests)"
   merge "main" "$base" "$theirs"
   versions
   commit -p "$main" -m "Merge main into dev"
