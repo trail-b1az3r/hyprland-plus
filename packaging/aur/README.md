@@ -88,10 +88,11 @@ hand, with upstream's repository as the remote `upstream`:
 ```sh
 git switch dev
 base="$(cat UPSTREAM_COMMIT)"; new=<the upstream commit from the run's summary>
-git diff --binary "$base" "$new" -- . ':!.github/workflows' ':!README.md' ':!VERSION' | git apply --3way
+git merge-recursive "$base" -- HEAD "$new"
+git restore --source=HEAD --staged --worktree .github/workflows README.md VERSION
 # fix the conflicts, build and test, then:
-echo "$(git rev-parse "$new")" > UPSTREAM_COMMIT
-git commit -a
+git rev-parse "$new" > UPSTREAM_COMMIT
+git add -A && git commit
 ```
 
 For a conflict with `main`, it is an ordinary `git merge main`. The next run picks up from what is pushed to `dev`.
