@@ -110,7 +110,7 @@ UP<CCompositor>& Core::compositor() {
 static int handleCritSignal(int signo, void* data) {
     LOG(Log::DEBUG, "Hyprland received signal {}", signo);
 
-    if (signo == SIGTERM || signo == SIGINT || signo == SIGKILL) {
+    if (signo == SIGTERM || signo == SIGINT || signo == SIGHUP || signo == SIGKILL) {
         // run hyprland.shutdown hooks
         if (!Core::compositor()->m_isShuttingDown)
             Event::bus()->m_events.exit.emit();
@@ -333,6 +333,7 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
 
     // register crit signal handler
     m_critSigSource = wl_event_loop_add_signal(m_wlEventLoop, SIGTERM, handleCritSignal, nullptr);
+    m_hupSigSource  = wl_event_loop_add_signal(m_wlEventLoop, SIGHUP, handleCritSignal, nullptr);
 
     if (!Env::envEnabled("HYPRLAND_NO_CRASHREPORTER")) {
         for (const auto& s : UNRECOVERABLE_SIGNALS) {
@@ -676,6 +677,8 @@ void CCompositor::cleanup() {
 
     if (m_critSigSource)
         wl_event_source_remove(m_critSigSource);
+    if (m_hupSigSource)
+        wl_event_source_remove(m_hupSigSource);
 
     // this frees all wayland resources, including sockets
     wl_display_destroy(m_wlDisplay);
